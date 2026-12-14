@@ -1,0 +1,15 @@
+--- a/./runtime/offline.py
++++ b/./runtime/offline.py
+@@ -51,6 +51,12 @@
+         inner = {k:v for k,v in host.items() if k.startswith('AETHER_') or k.startswith('QT_')}
+         inner.update(PATH='/usr/bin:/bin', LANG='C.UTF-8', HOME='/home/aether',
+                      XDG_RUNTIME_DIR='/run/aether', TMPDIR='/tmp')
++        # Dedicated Debian/glibc Qt workers: return large, short-lived
++        # screenshot allocations to the OS rather than growing the heap.
++        # No host-provided environment, isolation or capture changes.
++        if payloads[0] == self.worker:
++            inner.update(MALLOC_MMAP_THRESHOLD_='131072', MALLOC_TRIM_THRESHOLD_='131072',
++                         MALLOC_ARENA_MAX='2')
+         cmd = ['/usr/bin/unshare','--user','--map-current-user','--net','--',
+                '/usr/bin/bwrap','--unshare-user','--disable-userns','--unshare-pid',
+                '--unshare-ipc','--unshare-uts','--hostname','aether','--clearenv',

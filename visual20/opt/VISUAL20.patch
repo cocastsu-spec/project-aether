@@ -1,0 +1,206 @@
+diff -ruN baseline/SOURCE.sha256 candidate/SOURCE.sha256
+--- baseline/SOURCE.sha256	2026-12-13 15:39:02.887189390 +0700
++++ candidate/SOURCE.sha256	2026-12-13 15:47:21.956219588 +0700
+@@ -1,18 +1,18 @@
+ 779adc63aef584065a4fef57ec77c0d761e3ae31ad68eac0ece430021cc5a9de  ./BASELINE.sha256
+-72f6d766b9ea71ff7b3526839fc8460d7a48eee30fddce4cfe84471a05a17990  ./authority.py
++4ee170db47179e0b2728be3aa19ceba134f6fd3282f1f36e549fc3c787b01842  ./authority.py
+ 187429ab708a81423d35b225439c461adad358fbd0e383e6c834a057cc7543b7  ./exit_fixture.py
+-f3fab238c23abacec601d8dbc85e1d7fb7e1b982d6407cb535256e2ece9cbb61  ./graphics/__init__.py
+-677378854e636fa3de2881801264813e909f0aa174d1b681206bc31aae91b25d  ./graphics/_qt_worker.py
++2b18cc2bd49f043a61da9a9f1053298ef501cb759a280edcff1ce9a3a992ce3e  ./graphics/__init__.py
++300892b42a78f79faa9b03d6992a147dc852ff77a1ce1b34e40499ff89b2ada8  ./graphics/_qt_worker.py
+ 8b30a57ad3a16f0f038a49b4ac2531b42568098223c2b6f67ec8c6c74265db83  ./graphics/_record.py
+ da734f56b9725c77c02680dd47b81705c130cd71d1b67060dedccbcc1cdaf1b7  ./graphics/_worker.py
+ 7d19d51967124d781c4e9ce0b3619ad4aeaaf38ed66b67f0040031b2238bbbae  ./graphics/verify.py
+ 612607f3ae3b8976981b2cd423777f2be5a1c357b876ee2220ccff75e8c1ca1f  ./plan.py
+-f8364bed4528fcd05d93822d62df3c3ecbff584492613d58c6e5d3cf1d87e17f  ./rc2-agent-api/server.py
++97c2f0e7e43f1963ac4d1668599b24db1ca832d168dc315d9d809a278f81b3fc  ./rc2-agent-api/server.py
+ ff8d40e027868aabea9099644e032cbe5653ec6bd422896603d80b04bf585f6a  ./rc2-scheduler/admission.py
+ 72184fba737fda52fb413a98ecf4a8e02577ec0a429aea1e4315342411762215  ./rc2-scheduler/demo.py
+ 028d48380d8772f47ad334e4b50f5edd6b60fd01aa9364f37a26470ca74fbc6e  ./rc2-scheduler/rc1.json
+-942b3bafccea3c4ad1e38f0345b948fadda896e4e6a078764701f624a126433b  ./rc3-broker/broker.py
+-4131aa9d4acec0e0221ed8e182765dd6b9736a8506d10da9bb0c6f6d3f35e508  ./rc3-broker/control.py
++e9b7d6002ffa2367420b72ce73868ef6ea8dde26bff2424857ef03026859d420  ./rc3-broker/broker.py
++aa7203de917eac777acd420dfad8b06394fbf0c3811012459b24d9267124ce76  ./rc3-broker/control.py
+ ea013b4c6206789750d39f6fffb4fa719dea812d29ec4822b0c0a83daf044d48  ./runtime/__init__.py
+ e94516e3ead3b502b8fa02f7d70ac5dbe5e0aa592c4dd471724a3c84db9b0109  ./runtime/__main__.py
+ 44d0218d71fe885ea463a43a83a8f7ada95668908a52bcd98f4f064014e52531  ./runtime/fleet.py
+diff -ruN baseline/authority.py candidate/authority.py
+--- baseline/authority.py	2026-12-13 15:21:21.588805474 +0700
++++ candidate/authority.py	2026-12-13 15:47:21.955268620 +0700
+@@ -56,7 +56,8 @@
+     def submit(self, name, **args):
+         started = time.monotonic_ns()
+         with self.lock:
+-            if self.revoked or name not in self.allow:
++            if (self.revoked or name not in self.allow or
++                    (args.get("visual") is True and "capture" not in self.allow)):
+                 return outcome({"error": "permission_denied"})
+             if name == "capabilities":
+                 data, _ = self.owner.call("capabilities")
+diff -ruN baseline/graphics/__init__.py candidate/graphics/__init__.py
+--- baseline/graphics/__init__.py	2026-12-13 15:22:38.952575550 +0700
++++ candidate/graphics/__init__.py	2026-12-13 15:47:21.954765060 +0700
+@@ -127,6 +127,11 @@
+             raise ValueError("history out of range")
+         return self._call("state", history)
+ 
++    def _note_visual_state(self, action, target, op_id, sequence):
++        if self.backend!="qt-offscreen":
++            raise GraphicsError("Visual feedback requires the cooperative Qt fixture")
++        return self._call("visual_state",action,target,op_id,sequence)
++
+     def pointer(self):
+         return self._call("pointer")
+ 
+diff -ruN baseline/graphics/_qt_worker.py candidate/graphics/_qt_worker.py
+--- baseline/graphics/_qt_worker.py	2026-12-13 15:39:02.887020088 +0700
++++ candidate/graphics/_qt_worker.py	2026-12-13 15:47:21.954636398 +0700
+@@ -2,6 +2,8 @@
+ from __future__ import annotations
+ 
+ import base64
++import hashlib
++import zlib
+ import collections
+ from itertools import islice
+ import math
+@@ -13,9 +15,9 @@
+ import tempfile
+ from pathlib import Path
+ 
+-from PyQt5.QtCore import (QBuffer, QEvent, QIODevice, QObject, QPoint, QPointF,
++from PyQt5.QtCore import (QBuffer, QEvent, QIODevice, QObject, QPoint, QPointF, QRect,
+                           QSocketNotifier, Qt, QTimer, QT_VERSION_STR)
+-from PyQt5.QtGui import (QInputMethodEvent, QKeySequence, QMouseEvent, QWheelEvent)
++from PyQt5.QtGui import (QImage, QInputMethodEvent, QKeySequence, QMouseEvent, QWheelEvent)
+ from PyQt5.QtTest import QTest
+ from PyQt5.QtWidgets import (QApplication, QLabel, QLineEdit, QPushButton,
+                              QSlider, QWidget)
+@@ -184,6 +186,30 @@
+                     slider=slider.value() if isinstance(slider,QSlider) else None,
+                     focus=self.focused(),events=tail,box_id=self.box,task=self.task)
+ 
++    def visual_state(self, action, target, op_id, sequence):
++        """Only the fixed cooperative note's own post-action pixels."""
++        rects={("click","entry"):(36,266,952,96), ("type",None):(36,266,952,96),
++               ("click","button"):(36,510,952,72), ("drag",None):(36,376,952,132)}
++        rect=rects[(action,target)]
++        if (self.window.width(),self.window.height())!=(1024,640):
++            raise ValueError("Unsupported visual profile")
++        # One Qt event-loop turn; nobody else receives this box's actions
++        # until the actor's response is committed. Do not reuse prior frames.
++        self.app.processEvents()
++        frame=self.window.grab(QRect(*rect)).toImage().convertToFormat(QImage.Format_RGBA8888)
++        rendered=time.monotonic_ns()
++        if (frame.isNull() or frame.width()!=rect[2] or frame.height()!=rect[3]
++                or frame.bytesPerLine()!=rect[2]*4):
++            raise RuntimeError("Unusable visual region")
++        raw=frame.constBits().asstring(rect[2]*rect[3]*4)
++        live=self.state(128)
++        live["visual"]=dict(action=action,op_id=op_id,sequence=sequence,box_id=self.box,
++            generation=int(os.environ["AETHER_GENERATION"]),saved_revision=live["saved_revision"],
++            rendered_ns=rendered,rect=rect,size=[1024,640],format="RGBA8888",codec="zlib-1",
++            sha256=hashlib.sha256(raw).hexdigest(),
++            data=base64.b64encode(zlib.compress(raw,1)).decode("ascii"))
++        return live
++
+     def point(self,x,y):
+         if type(x) is not int or type(y) is not int or not self.window.rect().contains(x,y):
+             raise ValueError("Point must be inside this surface")
+@@ -342,7 +368,7 @@
+         raise RuntimeError("Qt loaded a different platform")
+     app.setQuitOnLastWindowClosed(False)
+     s=_Surface(app,_factory())
+-    ops={name:getattr(s,name) for name in ("describe","state","windows","focused","focus","pointer","hover",
++    ops={name:getattr(s,name) for name in ("describe","state","visual_state","windows","focused","focus","pointer","hover",
+                                          "click","drag","scroll","press","type_text","screen")}
+     spec=importlib.util.spec_from_file_location("aether_recorder",Path(__file__).with_name("_record.py"))
+     module=importlib.util.module_from_spec(spec)
+diff -ruN baseline/rc2-agent-api/server.py candidate/rc2-agent-api/server.py
+--- baseline/rc2-agent-api/server.py	2026-12-13 15:22:38.952930016 +0700
++++ candidate/rc2-agent-api/server.py	2026-12-13 15:47:21.955532173 +0700
+@@ -165,7 +165,9 @@
+                        position(args["value"]), y + h//2, args["duration_ms"]/1000)
+             elif name != "observe":
+                 raise Rejected("unsupported_action")
+-            state = a.state(history=128)
++            # Opted-in broker requests obtain the same full 128-event tail
++            # in the final visual_state call. Do not serialize it twice.
++            state = a.state(history=0 if args.get("visual") is True else 128)
+             events = [{"kind": e["kind"], "time_ns": e["time_ns"],
+                        "widget": e["widget"]} for e in state["events"][-128:]]
+             return {**self.summary(), "focus": state["focus"], "text": state["text"],
+diff -ruN baseline/rc3-broker/broker.py candidate/rc3-broker/broker.py
+--- baseline/rc3-broker/broker.py	2026-12-13 15:22:38.953261119 +0700
++++ candidate/rc3-broker/broker.py	2026-12-13 15:47:21.955377943 +0700
+@@ -55,6 +55,10 @@
+ def validate(name, args):
+     if name not in TOOLS or not isinstance(args,dict):
+         return False
++    # The visual option only extends an already authorized action. Legacy
++    # and non-mutating calls retain their original exact parameter sets.
++    if name in legacy.INPUT and args.get("visual") is True:
++        args={k:v for k,v in args.items() if k!="visual"}
+     spec = TOOLS[name][1]
+     return args.keys() == spec.keys() and all(legacy.valid(args[k],s) for k,s in spec.items())
+ 
+@@ -66,7 +70,7 @@
+         self.role, self.allow = role, allow
+ 
+     def submit(self, name, **kwargs):
+-        if name not in self.allow:
++        if name not in self.allow or (kwargs.get("visual") is True and "capture" not in self.allow):
+             return outcome({"error":"permission_denied"})
+         if not validate(name, kwargs):
+             return outcome({"error":"invalid_arguments"})
+@@ -144,7 +148,21 @@
+             data,png=super().invoke(name,args)
+         if name in ("observe","click","type","append","drag"):
+             before = time.monotonic_ns()
+-            live = self.app.state(history=128)
++            if args.get("visual") is True:
++                live=self.app._note_visual_state(name,args.get("target"),args["op_id"],self.sequence)
++                frame=live["visual"]
++                if (frame["box_id"]!=b.id or frame["generation"]!=b.generation or
++                        frame["op_id"]!=args["op_id"] or frame["sequence"]!=self.sequence or
++                        frame["action"]!=name or frame["saved_revision"]!=live["saved_revision"] or
++                        not before<=frame["rendered_ns"]<=live["clock_ns"]):
++                    raise RuntimeError("Frame provenance mismatch")
++                frame["broker_id"]=self.broker.id
++                meta={k:v for k,v in frame.items() if k!="data"}
++                frame["binding_sha256"]=hashlib.sha256(json.dumps(meta,sort_keys=True,
++                    separators=(",",":")).encode("ascii")).hexdigest()
++                data["visual"]=frame
++            else:
++                live = self.app.state(history=128)
+             data["sample"] = [before, live["clock_ns"], time.monotonic_ns()]
+             # Only the scoped, synthetic note's own callbacks; no host input.
+             data["events"] = live["events"][-128:]
+diff -ruN baseline/rc3-broker/control.py candidate/rc3-broker/control.py
+--- baseline/rc3-broker/control.py	2026-12-13 15:22:38.953525764 +0700
++++ candidate/rc3-broker/control.py	2026-12-13 15:47:21.955678542 +0700
+@@ -49,10 +49,18 @@
+                     pass  # unread marks already wake select()
+ 
+     def catalog(self):
+-        return [{"name":"aether_"+name,"description":label,"inputSchema":{
+-                    "type":"object","properties":spec,"required":list(spec),
+-                    "additionalProperties":False}}
+-                for name,(label,spec) in TOOLS.items() if name in self.client.allow]
++        tools=[]
++        for name,(label,spec) in TOOLS.items():
++            if name not in self.client.allow:
++                continue
++            fields=dict(spec)
++            if name in legacy.INPUT and "capture" in self.client.allow:
++                fields["visual"]={"type":"boolean","const":True,"description":
++                    "Return the lossless post-action note region (RGBA8888, zlib, base64)."}
++            tools.append({"name":"aether_"+name,"description":label,"inputSchema":{
++                "type":"object","properties":fields,"required":list(spec),
++                "additionalProperties":False}})
++        return tools
+ 
+     def call(self, ident, name, args):
+         if name not in self.client.allow or not validate(name,args):

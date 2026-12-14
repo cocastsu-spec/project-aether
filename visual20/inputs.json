@@ -1,0 +1,11 @@
+{
+  "source_sha256": {
+    "baseline": "40322e0fb3fe19ea1d0592892089dcec3e6e973747244006a2853073350a354b",
+    "candidate": "48d3f6fb5334346ecd61ca5598e1323cf84a23eafad35718a582c8b6ac1457c7"
+  },
+  "patch_sha256": "e7b9a07c3a64a2ef83b8a701a39cf376a358627b029a5e100c6ee147fa798925",
+  "qa_manifest_sha256": "3cb6df7006b548642f56af76cce3012619103c417926b309144d8a45f7f4cc6f",
+  "paired_timing_zip_sha256": "311efa22fbf018b282964df6220d02ad622cbdad23c7a0a37d871e141b57a91b",
+  "oracle_sha256": "84c51d1dd2babfc9a1d7f3e62c130e4dc7e100495de730ffd0aaba9e65e6bcd1",
+  "scope": "Pre-calibrated local Qt note; not a desktop product."
+}

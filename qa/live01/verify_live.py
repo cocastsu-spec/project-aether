@@ -1,0 +1,226 @@
+#!/usr/bin/env python3
+"""A one-session independent check: no broker imports, process access, RPC or PTY."""
+import json,hashlib,sys
+from pathlib import Path
+from PIL import Image
+HERE=Path(__file__).resolve().parent
+SRC='580fa0937bb1f5b6a4ede928730adc52cd9919bb2860fd51d003bedef32a6aff'
+RUN='ab1a714b13edd6522940e8fc29122e6954d03606de8d8ea54cd22fc3236b7cc2'
+DIRECT='d7e7fd8297192e8eee7058e770091c86c12d2928c5a6d7cdaec6a51879b766bf'
+S='ABC'
+def must(v,msg):
+    if not v:raise ValueError(msg)
+def h(data):return hashlib.sha256(data).hexdigest()
+def digest(obj):return h(json.dumps(obj,sort_keys=True,separators=(',',':'),ensure_ascii=True).encode())
+def read(p):return json.loads(p.read_text(encoding='utf-8'))
+def rows(p):return [json.loads(line) for line in p.read_text(encoding='utf-8').splitlines()]
+def one(items):
+    values=list(items)
+    must(len(values)==1,'wanted one observable action, saw '+str(len(values)))
+    return values[0]
+def manifest(path,pin):
+    raw=path.read_bytes()
+    must(h(raw)==pin,'wrong manifest')
+    names=set()
+    for line in raw.decode().splitlines():
+        sig,name=line.split('  ')
+        f=path.parent/name
+        must(not f.is_symlink() and f.resolve().is_relative_to(path.parent.resolve()) and h(f.read_bytes())==sig,'corrupt '+name)
+        names.add(name)
+    return len(names)
+def check(root):
+    source=root/'candidate';run=root/'live01';copies=HERE/'independent.jsonl'
+    ns=manifest(source/'SOURCE.sha256',SRC);nf=manifest(run/'SHA256SUMS',RUN)
+    must(h(copies.read_bytes())==DIRECT,'direct copies changed')
+    originals=rows(copies)
+    direct={(r['s'],r.get('r',3)):r for r in originals}
+    must(len(direct)==len(originals)==9,'not nine direct copies')
+    report=read(run/'report.json')
+    calls=rows(run/'calls.jsonl')
+    must(not report['rehearsal'] and report['source_manifest']==SRC and report['instrumented_exit'] and
+        report['status']=='VERIFIED_RELAY_BYTES_NOT_IDENTITY','not this completed relay')
+    seats=report['seats'];broker=report['broker_id']
+    ids={t:seats[t]['identity']['box_id'] for t in S}
+    sessions={t:seats[t]['ready']['grant']['session_id'] for t in S}
+    must(len(set(sessions.values()))==len(set(ids.values()))==len({s['identity']['worker']['pid_namespace'] for s in seats.values()})==3,'identity collision')
+    must(len({s['identity'][kind+'_pid'] for s in seats.values() for kind in ('client','leader')})==6,'PID collision')
+    def inventory(r,tags):
+        n=len(tags);ledger=r['ledger']
+        must(set(r['boxes'])=={ids[t] for t in tags} and r['broker_id']==broker and
+             r['owner_count']==ledger['active_entries']==n and ledger['reserved']['surfaces']==n and
+             ledger['reserved']['mib']==84*n and ledger['reserved']['mcpu']==48*n,'reservation inconsistency')
+    inventory(report['initial'],S)
+    for row in calls:
+        t=row['seat'];d=row['data']
+        must(row['session_id']==sessions[t] and row['received_ns']<=row['completed_ns'],'channel mix')
+        if 'boxes' in d:must([e['box_id'] for e in d['boxes']]==[ids[t]],'foreign list')
+        if 'box_id' in d:must(d['box_id']==ids[t] and d['generation']==1,'foreign response')
+        if 'sample' in d:
+            a,m,b=d['sample'];must(a<=m<=b,'clock sample')
+        if 'receipt' in d:
+            rec=d['receipt']
+            must(rec['box_id']==ids[t] and rec['generation']==1 and rec['broker_id']==broker and
+                 rec['accepted_ns']<=rec['started_ns']<=rec['finished_ns'],'wrong receipt')
+            must(all(rec['started_ns']<=e['time_ns']<=rec['finished_ns'] for e in d.get('events',[])),'out-of-receipt callback')
+    denials=[]
+    for t in S:
+        own=[r for r in calls if r['seat']==t]
+        ready=seats[t]['ready']; ident=seats[t]['identity']
+        must(ready['pid']==ident['client_pid'] and ready['broker']==broker and ident['worker']['box_id']==ids[t]
+             and ident['worker']['ready_ns']<ready['at_ns']<report['all_ready_ns'],'bad startup')
+        caps=one(r['data'] for r in own if r['action']=='capabilities')
+        must(caps['grant']==ready['grant'] and caps['isolation']=='offline' and not caps['desktop'] and
+             not caps['network'] and not caps['browser'] and not caps['arbitrary_execution'],'scope')
+        for other in sorted(set(S)-{t}):
+            deny=[r for r in own if r['arguments'].get('box_id')==ids[other]]
+            must(sorted(r['action'] for r in deny)==['capture','click','observe','type'] and
+                 all(r['data']=={'error':'unknown_box'} for r in deny),'foreign request')
+            q=one(r for r in own if r['arguments'].get('op_id')=='provision-'+other)
+            must(q['data']=={'error':'unknown_receipt'},'foreign receipt')
+            denials.append(t+'→'+other)
+        must(one(r for r in own if r['arguments'].get('op_id')=='stale')['data']['error']=='stale_generation','stale reference')
+    # Visual references independently transcribed from the six PNGs, not generated by the application.
+    card_codes={'A':['6BCE','78F4'],'B':['DB3D','6B4C'],'C':['E553','8615']}
+    branches={'NHAP':['KHOA','XOA'],'GOM':['BAN','LOI'],'TRUOC':['WIFI','MOT']}
+    id_pixels={};frames=set();cropped={};disks=[]
+    def image(t,stem,d,slider):
+        file=stem+'-'+t+'.png';digest=h((run/file).read_bytes())
+        must(d['png_file']==file and d['png_sha256']==digest and digest not in frames,'stale/foreign frame')
+        row=one(r for r in calls if r['seat']==t and r['action']=='capture' and r['data'].get('sha256')==digest)
+        frames.add(digest)
+        with Image.open(run/file) as im:
+            must(im.size==(1024,640) and im.format=='PNG','format')
+            rgb=im.convert('RGB')
+            def crop(bounds):return h(rgb.crop(bounds).tobytes())
+            pix=crop((44,167,397,191))
+            must(pix==id_pixels.setdefault(t,pix) and len(id_pixels)==len(set(id_pixels.values())),'task identity pixels')
+            cropped[t,stem]=(crop((44,95,976,266)),crop((46,279,736,347)),crop((46,392,978,501)),crop((46,525,978,581)))
+            handle=[x for x in range(46,978) if rgb.getpixel((x,461))==(20,102,88)]
+            must(handle and abs((max(handle)+min(handle))/2-(55.5+slider*9.12))<3,'slider pixels')
+        return row
+    def disk(t,stem,d,expected):
+        name=stem+'-'+t+'.txt';buf=(run/name).read_bytes();record=d['disk']
+        must(record['file']==name and buf==(expected+'\n').encode() and h(buf)==record['sha256'] and
+            record['bytes']==len(buf) and d['at_ns']<=record['read_ns'],'file contents')
+        disks.append(name)
+    def check_input(row,text):
+        data=row['data']
+        ev=[e for e in data['events'] if e['widget']=='entry' and e['kind'] in ('key','input') and e.get('text')]
+        must(row['action']=='type' and text==row['arguments']['text']==''.join(e['text'] for e in ev) and
+             data['text'].endswith(text) and data['receipt']['state']=='OBSERVED','text mismatch')
+        return ev
+    def check_save(row,text):
+        d=row['data'];ev=d['events']
+        must(row['action']=='click' and row['arguments']['target']=='button' and d['text']==text and
+             d['receipt']['state']=='OBSERVED' and not d['dirty'] and d['save_clicks']==d['saved_revision'] and
+             [(e['kind'],e['widget']) for e in ev]==[('press','button'),('release','button')],'unseen save')
+        return [e['time_ns'] for e in ev]
+    rounds=[];state={t:dict(text='',saves=0,slider=0) for t in S}
+    for t in S:image(t,'initial',seats[t]['ready'],0)
+    after=report['all_ready_ns']
+    for n in (1,2):
+        label='live'+str(n);stage=report['stages'][label];cards=stage['cards']
+        must(after<stage['issued_ns'],'stage sequence')
+        roles={};clicks=[];parts=[];drag=[]; choices={}
+        must(max(card['shown']['at_ns'] for card in cards.values())<min(d['accepted_ns'] for d in stage['relay'].values()),'decision before cards')
+        must(max(d['accepted_ns'] for d in stage['relay'].values())<min(c['at_ns'] for c in stage['committed'].values()),'early commitment')
+        for t in S:
+            dec=direct[t,n];sent=stage['relay'][t];commit=stage['committed'][t];card=cards[t];result=stage['results'][t]
+            role=('click','type','drag')[(S.index(t)+1-n)%3]
+            roles[role]=t;prior=state[t];segments=dec['parts'];words=''.join(segments).split()
+            must(sent['item']==dec and sent['sha256']==digest(dec)==commit['sha256'],'agent-to-issuer mismatch')
+            must(card['turn']==n and card['seat']==t and card['code']==words[0]==card_codes[t][n-1] and words[1] in card['words'] and
+                 card['role']==role and prior==card['shown']['observed']==commit['before'] and card['prior']==prior['text'],'wrong challenge')
+            if n==2:must(card['words']==branches[prior['text'].split()[1]] and dec['probe'],'unrelated second card or missing permission')
+            must(dec['seen']==[prior['saves'],prior['slider']],'stale decision')
+            plan=dict(role=role,parts=segments,saves=dec['save'],slider=dec['drag'] or prior['slider'])
+            must(commit['plan']==plan and stage['issued_ns']<=card['at_ns']<=card['shown']['at_ns']<
+                 sent['accepted_ns']<=commit['at_ns']<=stage['prepared_after_ns']<stage['scheduled_ns'],'plan/order')
+            image(t,'card'+str(n),card['shown'],prior['slider'])
+            state[t]=dict(text=prior['text']+''.join(segments),saves=prior['saves']+dec['save'],slider=plan['slider'])
+            must(state[t]==result['observed'],'wrong postcondition')
+            disk(t,label,result,state[t]['text']);image(t,label,result,plan['slider'])
+            ops=[r for r in calls if r['seat']==t and r['arguments'].get('op_id','').startswith(label+'-')]
+            types=[x for x in ops if x['action']=='type'];buttons=[x for x in ops if x['arguments'].get('target')=='button']
+            moves=[x for x in ops if x['action']=='drag']
+            must(len(buttons)==dec['save'] and len(moves)==int(role=='drag') and len(types)==len(segments) and
+                 len(ops)==1+len(buttons)+len(moves)+len(types) and ops[0]['arguments']['target']=='entry','unexpected action')
+            must(all(stage['prepared_after_ns']<x['received_ns']<=x['completed_ns']<result['at_ns'] for x in ops),'action window')
+            for row,part in zip(types,segments):
+                keys=check_input(row,part)
+                if role=='type':parts.extend(keys)
+            for row in buttons:
+                times=check_save(row,state[t]['text'])
+                if role=='click':clicks.append(times)
+            if moves:
+                m=moves[0];drag=m['data']['events']
+                must(m['arguments']['duration_ms']==1760 and m['arguments']['value']==m['data']['slider']==plan['slider']
+                     and all(e['widget']=='slider' for e in drag) and drag[0]['kind']=='press' and drag[-1]['kind']=='release','drag target')
+            choices[t]=words[1]
+            after=max(after,result['disk']['read_ns'])
+        held=[e for e in drag if e['kind']=='move' and e['buttons']&1]
+        a=clicks[0][1];b=clicks[-1][0];pos={e['x'] for e in held if a<e['time_ns']<b}
+        must(drag[0]['time_ns']<held[0]['time_ns']<clicks[0][0]<a<b<clicks[-1][-1]<held[-1]['time_ns']<drag[-1]['time_ns'] and
+             all(a<e['time_ns']<b for e in parts) and len(pos)>=2 and len(parts)>0,'no overlap')
+        reported=stage['overlap']
+        must(reported['roles']==roles and reported['clicks_ns']==clicks and reported['held_moves']==len(held) and
+             reported['distinct_held_x_between_clicks']==len(pos) and sum(p[2] for p in reported['text_events_ns_and_count'])==len(parts),'overlap tally')
+        rounds.append(dict(turn=n,decisions=choices,roles=roles,held_moves=len(held),positions_within_clicks=len(pos),
+            text_events_inside_same_window=len(parts),clicks=len(clicks),enclosing_click_window_ms=round((b-a)/1e6,3)))
+    probe=report['probe'];target=probe['target'];exit_at=probe['confirmed_ns']
+    must(target=='A' and probe['exit_code']==73 and after<probe['selected_ns']<exit_at,'wrong exit')
+    final={}
+    for t in S:
+        result=probe['results'][t];judge=report['review'][t];statement=direct[t,3]
+        prior=state[t];p=direct[t,2]['probe'];text=prior['text']+p
+        expected='UNKNOWN' if t==target else 'OBSERVED'
+        old_saves=prior['saves']; visible=old_saves+int(t!=target)
+        must(judge['item']==statement and digest(statement)==judge['sha256'] and statement['outcome']==result['outcome']==expected and
+             statement['seen']==[visible,prior['slider']] and result['observed']==dict(saves=visible,slider=prior['slider'],text=text),'review disagrees')
+        must(judge['accepted_ns']>max(x['disk']['read_ns'] for x in probe['results'].values()),'review too early')
+        disk(t,'probe',result,text)
+        frame=image(t,'probe',result,prior['slider'])
+        final_review=read(run/f'review-{t}.json')
+        receipt=result['receipt']
+        must(final_review==dict(s=t,box_id=ids[t],frame='probe-'+t+'.png',timing=result['frame'],receipt=receipt,
+                 supervisor_observed_disk=result['disk'],operation=expected),'final sidecar')
+        extra=[r for r in calls if r['seat']==t and r['received_ns']>probe['selected_ns']]
+        mutations=[r for r in extra if r['action'] in ('click','type','drag')]
+        must([x['arguments']['op_id'] for x in mutations]==['probe-focus','probe-text','probe-save'],'missing or repeated probe')
+        first,typed,click=mutations
+        check_input(typed,p)
+        must(click['data']['receipt']==receipt==one(r['data']['receipt'] for r in extra if r['action']=='receipt') and
+             receipt['state']==expected and click['arguments']['target']=='button' and receipt['finished_ns']<result['disk']['read_ns'],'receipt mismatch')
+        if t==target:
+            worker=probe['worker'];initial=seats[t]['identity']['worker']
+            must(all(initial[k]==worker[k] for k in initial if k!='ready_ns') and worker['revision']==old_saves+1 and
+                 worker['sha256']==result['disk']['sha256'] and receipt['started_ns']<=worker['save_callback_ns']<=receipt['finished_ns']<=exit_at,'wrong worker')
+            must(frame['completed_ns']<click['received_ns'] and result['frame']=='before_lost_reply' and click['data']['quarantined'] and
+                 any(r['data'].get('error')=='quarantined' for r in extra),'false success or delayed image')
+        else:
+            check_save(click,text)
+            must(exit_at<first['received_ns']<typed['received_ns']<click['received_ns']<frame['received_ns'] and
+                 result['frame']=='after_save','peer mutation not after exit')
+        must(cropped[t,'card1'][0]==cropped[t,'live1'][0]!=cropped[t,'card2'][0]==cropped[t,'live2'][0]==cropped[t,'probe'][0] and
+             cropped[t,'live1'][1:]==cropped[t,'card2'][1:] and cropped[t,'live2'][1]!=cropped[t,'probe'][1],'wrong display lineage')
+        final[t]=dict(outcome=expected,bytes=result['disk']['bytes'],frame_timing=result['frame'],seen=statement['seen'],
+                     save_attempts=1,save_started_after_exit_ms=round((receipt['started_ns']-exit_at)/1e6,3) if t!=target else None)
+    must(len(frames)==18 and len(disks)==9 and report['duplicate_issue_denied'],'inventory')
+    last=max(x['accepted_ns'] for x in report['review'].values())
+    for i,t in enumerate(S):
+        d=report['disconnects'][t];rec=d['receipt']
+        must(d['reason']=='eof' and d['state']=='destroyed' and rec['state']=='OBSERVED' and rec['box_id']==ids[t] and
+             last<d['revoked_ns']<=rec['accepted_ns']<=rec['finished_ns']<=d['retired_ns'],'bad EOF')
+        inventory(d['after'],S[i+1:]);last=d['retired_ns']
+    end=report['final'];ledger=end['ledger']
+    must(not end['cleanup_pending'] and end['profiles']==ledger['active_entries']==0 and not any(ledger['reserved'].values()),'not clean')
+    return dict(verdict='MATCHED_EXTERNAL_COPIES_AND_RELAYED_QT_ONLY',source_pin=SRC,source_files=ns,evidence_pin=RUN,evidence_files=nf,
+         direct_transcription_hash=DIRECT,matching_decisions=6,matching_final_reviews=3,one_broker=broker,scoped_client_processes=3,
+         raw_calls=len(calls),denied_pairs=denials,frames=len(frames),files_verified=len(disks),rounds=rounds,probe=final,
+         app_self_exit_code=73,worker_local_revision_at_exit=probe['worker']['revision'],reservations=[3,2,1,0],cleanup_confirmed_by_report=True,
+         bounds=['Independent copies were supplied separately after the actions, not signed by agents.',
+         'The issuer could edit the plans. It supplied all three choices to private client processes.',
+         'Application event windows overlap; no inference about overlapping model reasoning, latency threshold, desktop control or crash recovery.',
+         'Offline audit: EOF, removal and process retirement rely on the frozen harness checks, not a second live process sampler.'])
+if __name__=='__main__':
+    print(json.dumps(check(Path(sys.argv[1]).resolve()),ensure_ascii=False,indent=2))

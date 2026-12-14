@@ -1,0 +1,42 @@
+# RC2 experiment: recover control of a still-running Qt app
+
+**Proved here:** a new supervisor client can identify and observe the original, still-running offline Qt application after the first client exits abruptly. Retrying the same request ID retrieves the original result, not a second click. This is **not** recovery of an application after the guardian, kernel or host has died.
+
+## Reproduce
+
+Keep this directory next to the unchanged RC1 `runtime/` and `graphics/`. Use the dependencies and namespace prerequisites in `../runtime/README.md` (Linux, distribution Python 3.11+ with SQLite and Qt5, util-linux and Bubblewrap). No listening sockets, browser, external service, user desktop or credentials are used. Run in a writable private directory. The verifier creates and removes a unique temporary subtree here.
+
+    cd rc2-recovery
+    /usr/bin/python3 -I -B verify.py
+    /usr/bin/python3 -I -B test_recovery.py
+    sha256sum -c evidence/sha256.txt
+
+`evidence/restart.json` is one complete prior run: ordered audit events, every operation ID, profile generation, separate controller IDs, frame and note hashes, actual child exit code and cleanup observations. `evidence/tests.txt` is the 13-test result; `evidence/rc1-inputs.sha256` pins the original dependencies, not operating system packages. IDs, times and pixels can change from run to run. The JSON is a diagnostic export; it has no secret or capability that lets the recipient issue commands. It is not an independently signed export.
+
+## Failure experiment
+
+1. A trusted outer launcher starts a bounded guardian; it alone creates and holds a real `Fleet(isolation="offline")`, Box and Computer. Two disposable controller clients are siblings under this test launcher, **not** parents of the guardian. The original worker's own parent survives.
+2. Controller 1 challenges the guardian, queues a single synthetic Save request durably and calls `os._exit(42)` without reading its result. The exact moment that Save executes relative to the controller exit is intentionally unspecified.
+3. Controller 2 receives the same trusted ticket through a new anonymous pipe. A fresh random challenge asks the guardian to query the live widget and capture current pixels. The same backend identity is observed. The click count changes 0 → 1, frame digest changes and the saved note digest is verified. Calling Save again with the same ID returns the first signed observation. Another fresh probe still sees one click and the same note digest. There must be exactly one dispatch entry for this request.
+4. Close requests cleanup through the holder of the original live handles. The guardian checks that the direct worker was reaped, its profile was removed and its Fleet is empty before issuing a signed CLOSED record. The controller only then reserves a fresh generation, with a new instance and key, and checks that the old ticket is fenced. Generation 2 is reserved, not booted.
+5. Separate negative tests simulate a guardian disappearing after journaling DISPATCHED, using only a synthetic journal and a harmless diagnostic PID. Reopening yields UNKNOWN, not a fresh lease. The code does not signal a process by a remembered PID. The real Qt test does not deliberately orphan a process. Other tests cover a startup race, simultaneous duplicates, altered requests and receipts, deadline expiry, identity changes, stale ticket rejection and insufficient cleanup evidence.
+
+## RC2-B correction: reject new mutations after lost contact
+
+Initial review caught a gap between **preventing replay** and **refusing new submissions**: after losing a guardian, a different Save ID could previously be accepted even though an earlier interrupted dispatch blocked it from running. On this revision a missing confirmation on a READY generation commits QUARANTINED before returning a timeout. New requests, including Save and Close, are refused on every reopen. Pending queued work is cancelled; an earlier DISPATCHED effect is not assumed to have failed. Even before timeout, another mutation cannot be submitted while a dispatch is unresolved. A fresh probe may still query the original guardian before the timeout.
+
+`reconcile()` reports UNKNOWN while quarantined. A valid late signed result only settles its original operation; it does not re-arm a generation. A surviving guardian waits out its existing bounded lifetime and reports cleanup; no attempt is made to signal a stored PID, force a new guardian onto the old profile or auto-release a dead guardian's resources. The tradeoff is deliberate: a transient timeout can fence an otherwise healthy preview until retirement. An unstarted box is not live, but checking it before launch does not cancel startup.
+
+## Integration
+
+- Create one `Journal(private_directory)` per logical box **outside the guest's mount scope**. `create(owner, task)` returns a private Ticket. Store the ticket in a trusted service outside guest storage; do not log, expose to UI or serialize with application artifacts. The verifier substitutes an in-memory test launcher and pipes for that service. Loss of this capability is not automatically recoverable.
+- Start exactly one trusted `run_guardian(journal, ticket, lifetime=...)` in a separately managed process. The initial transaction fences duplicate starts. Only this actor may instantiate the original per-generation Fleet. It uses a private offline RC1 profile, not a pre-existing process ID. The default 30-second lifetime is a **test budget** and deliberately retires the demo application. Replace it with service-managed bounded lifetime and explicit lease renewal before any product rollout.
+- A controller calls `journal.reconcile(ticket)` to get LIVE (new challenge and frame), CLOSED (verified final), CLEANUP_PENDING or UNKNOWN. Refused credentials, malformed data, storage errors and missing evidence are non-successes. No automatic restart, destructive cleanup, or resource reuse on uncertainty. `history()` is an ordered diagnostic journal, not proof of present liveness.
+- Before each mutation, persist a unique operation ID. The constrained demo API `journal.call(ticket, "SAVE", op=operation_id)` creates a deterministic synthetic note and verifies a real Save click; it is **not** a general editor. `journal.call(ticket, "CLOSE", op=other_id)` disposes of this synthetic profile. A receipt can be read again via `receipt(ticket, operation_id)`. Reusing the same ID with a different verb is rejected. Never issue a fresh ID because a prior call timed out. Timeouts do not retract work already dispatched. No API adopts PIDs, launches caller-selected commands, or grants direct access to private guest files.
+- `create(owner, task, previous=ticket)` rotates only after a valid terminal proof. Logical generation counts guardian lifetimes; each disposable RC1 backend starts with its own smaller generation and separate ID. Do not confuse them. Existing desktop UI and agent APIs are not yet wired to this experiment.
+
+## Limits and next acceptance gates
+
+SQLite transactions use FULL synchronization with the default rollback journal on a local filesystem. Only small state transitions are locked, not the GUI work. Inputs and receipts use separate HMAC domains including owner, task, logical ID, generation, instance and operation. A ticket holder is **trusted**; these symmetric proofs do not defend against a malicious holder, the same OS user rewriting or rolling back the journal, root, or a compromised host. Audit records themselves are not a tamper-proof chain. Unconfirmed operations are not replayed, but physical world effects cannot be made exactly-once across crashes. Wall-clock expiry assumes a stable host clock; waiting uses monotonic time. Never infer production durability from this process-exit test.
+
+This experiment uses the RC1 Computer's private child handle only to observe exit. Add a public, backend-specific cleanup receipt before integration. Three local checks do not certify cleanup of all detached descendants, memory, or externally mounted data. A lost guardian leaves the old state unavailable until independently verified; there is no recovery of open windows, old writable data, missing secrets, stopped supervisors, arbitrary desktops or unsaved work. Future gates: an external trusted ticket custodian, validated ownership epochs and cancellation, real guardian-loss containment and reaping, robust service restart, and independent UI-level verification with separate hardware and power-loss testing.

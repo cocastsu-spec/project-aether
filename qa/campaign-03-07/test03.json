@@ -1,0 +1,81 @@
+{
+  "supporting_fixture": "PASS",
+  "driver": "programmed local threads",
+  "scope": "process-local Qt clipboard in offscreen cooperative widgets, not OS-wide",
+  "timings": {
+    "concurrent_typing_ns": 231950047,
+    "concurrent_drag_ns": 450710562,
+    "copy_barrier_ns": 21527366
+  },
+  "results": {
+    "A": {
+      "events": 234,
+      "worker_callbacks_matched": 61,
+      "focus_order": [
+        "entry",
+        "destination",
+        "slider",
+        "button"
+      ],
+      "marker": "A-8d93fef9772ae4",
+      "first_key_ns": 5110885606439,
+      "last_key_ns": 5111117967570,
+      "copy_ns": 5111134627440,
+      "paste_ns": 5111158216350,
+      "press_ns": 5111159769582,
+      "release_ns": 5111610975953,
+      "moves": 27
+    },
+    "B": {
+      "events": 234,
+      "worker_callbacks_matched": 61,
+      "focus_order": [
+        "entry",
+        "destination",
+        "slider",
+        "button"
+      ],
+      "marker": "B-64786778b767da",
+      "first_key_ns": 5110885718441,
+      "last_key_ns": 5111119483630,
+      "copy_ns": 5111135840820,
+      "paste_ns": 5111158044549,
+      "press_ns": 5111159627585,
+      "release_ns": 5111610480144,
+      "moves": 27
+    },
+    "C": {
+      "events": 235,
+      "worker_callbacks_matched": 61,
+      "focus_order": [
+        "entry",
+        "destination",
+        "slider",
+        "button"
+      ],
+      "marker": "C-4d80fa2c0b48f9",
+      "first_key_ns": 5110885678401,
+      "last_key_ns": 5111117668488,
+      "copy_ns": 5111134162527,
+      "paste_ns": 5111157368186,
+      "press_ns": 5111159602191,
+      "release_ns": 5111611037714,
+      "moves": 27
+    }
+  },
+  "unique_header_count": 3,
+  "unique_glyphs": {
+    "A": "3039afd8ad891bf725c3d33fe9f64a8c12cd7947e1697de42f47febc5425e926",
+    "B": "c83f6b6c66b43c132b97d82d6558b86ced80ad1f42c4fab02f2101724f344d5f",
+    "C": "099e4ba63376a05edcb77128afa8b3c6f3f96f2413a0d1a3b0326b63dd1b7917"
+  },
+  "wrong_owner_denials": 6,
+  "replay_negatives": {
+    "dropped_change": "missing or repeated application event",
+    "crossed_clipboard": "unexpected input or clipboard",
+    "wrong_focus": "focus transitions",
+    "wrong_identity": "foreign identity",
+    "wrong_visible_paste": "mismatched visible text"
+  },
+  "clean": true
+}

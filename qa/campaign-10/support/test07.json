@@ -1,0 +1,226 @@
+{
+  "crash-r1": {
+    "public_application_status": "FAIL",
+    "transport": "Broker client",
+    "scope": "cooperative app crash and explicit clean replacement only",
+    "calls": 118,
+    "exit": 73,
+    "status_samples": [
+      {
+        "public_rpc_id": null,
+        "ms_since_exit_confirmed": 0.346523,
+        "row": {
+          "box_id": "926ffd979b0f4944a6e48389c9b25134",
+          "generation": 1,
+          "task": "QA A",
+          "profile": "qt-offline-1024x640",
+          "state": "running",
+          "quarantined": true,
+          "pending": null
+        },
+        "explicit_dead_app_distinguished": false
+      }
+    ],
+    "unknown_receipts_unchanged": 2,
+    "save_attempts_at_fault": 1,
+    "peer_moves_before_and_after": {
+      "B": [
+        11,
+        55
+      ],
+      "C": [
+        11,
+        55
+      ]
+    },
+    "denied_other_box_calls": 48,
+    "independent_visible_headers": 4,
+    "validated_saved_files": 9,
+    "reservation_counts": [
+      3,
+      3,
+      2,
+      3,
+      2,
+      1,
+      0
+    ],
+    "tracked_and_retired": 12,
+    "clean": true
+  },
+  "crash-r2": {
+    "public_application_status": "FAIL",
+    "transport": "Broker client",
+    "scope": "cooperative app crash and explicit clean replacement only",
+    "calls": 118,
+    "exit": 73,
+    "status_samples": [
+      {
+        "public_rpc_id": null,
+        "ms_since_exit_confirmed": 0.44338,
+        "row": {
+          "box_id": "8a24795860a8469fb30364fcdbf94f41",
+          "generation": 1,
+          "task": "QA A",
+          "profile": "qt-offline-1024x640",
+          "state": "running",
+          "quarantined": true,
+          "pending": null
+        },
+        "explicit_dead_app_distinguished": false
+      }
+    ],
+    "unknown_receipts_unchanged": 2,
+    "save_attempts_at_fault": 1,
+    "peer_moves_before_and_after": {
+      "B": [
+        10,
+        55
+      ],
+      "C": [
+        10,
+        55
+      ]
+    },
+    "denied_other_box_calls": 48,
+    "independent_visible_headers": 4,
+    "validated_saved_files": 9,
+    "reservation_counts": [
+      3,
+      3,
+      2,
+      3,
+      2,
+      1,
+      0
+    ],
+    "tracked_and_retired": 12,
+    "clean": true
+  },
+  "crash-r3": {
+    "public_application_status": "FAIL",
+    "transport": "Broker client",
+    "scope": "cooperative app crash and explicit clean replacement only",
+    "calls": 119,
+    "exit": 73,
+    "status_samples": [
+      {
+        "public_rpc_id": null,
+        "ms_since_exit_confirmed": 0.602638,
+        "row": {
+          "box_id": "b4d623d4f9174cdd9bd402da96a98ab8",
+          "generation": 1,
+          "task": "QA A",
+          "profile": "qt-offline-1024x640",
+          "state": "running",
+          "quarantined": true,
+          "pending": null
+        },
+        "explicit_dead_app_distinguished": false
+      },
+      {
+        "public_rpc_id": null,
+        "ms_since_exit_confirmed": 966.389434,
+        "row": {
+          "box_id": "b4d623d4f9174cdd9bd402da96a98ab8",
+          "generation": 1,
+          "task": "QA A",
+          "profile": "qt-offline-1024x640",
+          "state": "running",
+          "quarantined": true,
+          "pending": null
+        },
+        "explicit_dead_app_distinguished": false
+      }
+    ],
+    "unknown_receipts_unchanged": 2,
+    "save_attempts_at_fault": 1,
+    "peer_moves_before_and_after": {
+      "B": [
+        10,
+        56
+      ],
+      "C": [
+        10,
+        56
+      ]
+    },
+    "denied_other_box_calls": 48,
+    "independent_visible_headers": 4,
+    "validated_saved_files": 9,
+    "reservation_counts": [
+      3,
+      3,
+      2,
+      3,
+      2,
+      1,
+      0
+    ],
+    "tracked_and_retired": 12,
+    "clean": true
+  },
+  "wire-r4": {
+    "public_application_status": "FAIL",
+    "transport": "MCP stdio",
+    "scope": "cooperative app crash and explicit clean replacement only",
+    "calls": 119,
+    "exit": 73,
+    "status_samples": [
+      {
+        "public_rpc_id": 26,
+        "ms_since_exit_confirmed": 0.653533,
+        "row": {
+          "box_id": "85a253b38acd403e8d696882b3447968",
+          "generation": 1,
+          "task": "QA A",
+          "profile": "qt-offline-1024x640",
+          "state": "running",
+          "quarantined": true,
+          "pending": null
+        },
+        "explicit_dead_app_distinguished": false
+      },
+      {
+        "public_rpc_id": 27,
+        "ms_since_exit_confirmed": 996.003251,
+        "row": {
+          "box_id": "85a253b38acd403e8d696882b3447968",
+          "generation": 1,
+          "task": "QA A",
+          "profile": "qt-offline-1024x640",
+          "state": "running",
+          "quarantined": true,
+          "pending": null
+        },
+        "explicit_dead_app_distinguished": false
+      }
+    ],
+    "unknown_receipts_unchanged": 2,
+    "save_attempts_at_fault": 1,
+    "peer_moves_before_and_after": {
+      "B": [
+        10,
+        55
+      ],
+      "C": [
+        10,
+        56
+      ]
+    },
+    "denied_other_box_calls": 48,
+    "independent_visible_headers": 4,
+    "validated_saved_files": 9,
+    "reservation_counts": [
+      3,
+      3,
+      2,
+      3,
+      2,
+      1,
+      0
+    ],
+    "tracked_and_retired": 12,
+    "clean": true
+  }
+}

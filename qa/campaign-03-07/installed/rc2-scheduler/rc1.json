@@ -1,0 +1,106 @@
+{
+  "active": {
+    "encoders": 0,
+    "mcpu": 48,
+    "mib": 84,
+    "procs": 6,
+    "surfaces": 1
+  },
+  "measurements": [
+    {
+      "active_millicores": 23,
+      "fps": 0,
+      "id": "ramp-2",
+      "max_challenge_mib": 34,
+      "max_launch_mib": 42,
+      "max_launch_millicores": 958,
+      "max_processes": 3,
+      "n": 2
+    },
+    {
+      "active_millicores": 23,
+      "fps": 0,
+      "id": "pair-1-fps-0",
+      "max_challenge_mib": 31,
+      "max_launch_mib": 42,
+      "max_launch_millicores": 951,
+      "max_processes": 3,
+      "n": 3
+    },
+    {
+      "active_millicores": 175,
+      "fps": 10,
+      "id": "pair-1-fps-10",
+      "max_challenge_mib": 51,
+      "max_launch_mib": 42,
+      "max_launch_millicores": 938,
+      "max_processes": 4,
+      "n": 3
+    },
+    {
+      "active_millicores": 177,
+      "fps": 10,
+      "id": "pair-2-fps-10",
+      "max_challenge_mib": 50,
+      "max_launch_mib": 42,
+      "max_launch_millicores": 925,
+      "max_processes": 4,
+      "n": 3
+    },
+    {
+      "active_millicores": 24,
+      "fps": 0,
+      "id": "pair-2-fps-0",
+      "max_challenge_mib": 31,
+      "max_launch_mib": 42,
+      "max_launch_millicores": 941,
+      "max_processes": 3,
+      "n": 3
+    },
+    {
+      "active_millicores": 23,
+      "fps": 0,
+      "id": "pair-3-fps-0",
+      "max_challenge_mib": 31,
+      "max_launch_mib": 42,
+      "max_launch_millicores": 938,
+      "max_processes": 3,
+      "n": 3
+    },
+    {
+      "active_millicores": 170,
+      "fps": 10,
+      "id": "pair-3-fps-10",
+      "max_challenge_mib": 50,
+      "max_launch_mib": 42,
+      "max_launch_millicores": 934,
+      "max_processes": 4,
+      "n": 3
+    },
+    {
+      "active_millicores": 20,
+      "fps": 0,
+      "id": "ramp-4",
+      "max_challenge_mib": 29,
+      "max_launch_mib": 42,
+      "max_launch_millicores": 947,
+      "max_processes": 3,
+      "n": 4
+    }
+  ],
+  "recorder": {
+    "encoders": 1,
+    "mcpu": 314,
+    "mib": 44,
+    "procs": 2,
+    "surfaces": 0
+  },
+  "source_sha256": "034c3a2e4a6dbd7ff04a38376ea9f5baf73fb9ca1d0e794aaea503f096999c8a",
+  "startup": {
+    "encoders": 0,
+    "mcpu": 1198,
+    "mib": 84,
+    "procs": 6,
+    "surfaces": 1
+  }
+}

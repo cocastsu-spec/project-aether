@@ -1,0 +1,47 @@
+--- a/graphics/_qt_worker.py
++++ b/graphics/_qt_worker.py
+@@ -144,6 +144,7 @@
+         self.task=os.environ["AETHER_TASK"]
+         self.width=int(os.environ["AETHER_WIDTH"])
+         self.height=int(os.environ["AETHER_HEIGHT"])
++        self.fast_demo=factory is make_demo
+         self.window=factory(self.width,self.height,self.box,self.task)
+         self.window.show()
+         self.window.activateWindow()
+@@ -337,9 +338,35 @@
+                 QTest.qWait(round(interval*1000))
+ 
+     def png(self):
++        # Low-latency lossless RGB PNG for the exact, opaque Visual20 profile.
++        # Never retain previous frames or change alpha/channel semantics.
++        surface = self.window.grab()
++        if (self.fast_demo and (surface.width(),surface.height())==(1024,640)
++                and surface.devicePixelRatio()==1 and not surface.hasAlphaChannel()):
++            import struct
++            img=surface.toImage().convertToFormat(QImage.Format_RGB888)
++            if (not img.isNull() and img.bytesPerLine()==3072 and hasattr(img,"colorSpace")
++                    and not img.colorSpace().isValid()):
++                # Scanline 0 = filter None, then exactly 3072 RGB bytes.
++                p=img.constBits()
++                p.setsize(640*3072)
++                raw=memoryview(p)
++                lines=bytearray(640*3073)
++                dst=memoryview(lines)
++                for y in range(640):
++                    dst[y*3073+1:(y+1)*3073]=raw[y*3072:(y+1)*3072]
++                def chunk(key,data):
++                    crc=zlib.crc32(data,zlib.crc32(key))
++                    return struct.pack('>I',len(data))+key+data+struct.pack('>I',crc)
++                head=struct.pack('>IIBBBBB',1024,640,8,2,0,0,0)
++                density=struct.pack('>IIB',img.dotsPerMeterX(),img.dotsPerMeterY(),1)
++                result=(b"\x89PNG\r\n\x1a\n"+chunk(b'IHDR',head)+chunk(b'pHYs',density)+
++                        chunk(b'IDAT',zlib.compress(lines,1))+chunk(b'IEND',b''))
++                if len(result)<=950000:
++                    return result
+         b=QBuffer()
+         b.open(QIODevice.WriteOnly)
+-        if not self.window.grab().save(b,"PNG"):
++        if not surface.save(b,"PNG"):
+             raise RuntimeError("QWidget capture unavailable")
+         return bytes(b.data())
+ 

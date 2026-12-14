@@ -1,0 +1,211 @@
+diff -ruN baseline/SOURCE.sha256 candidate/SOURCE.sha256
+--- baseline/SOURCE.sha256	2026-12-13 15:21:21.586017277 +0700
++++ candidate/SOURCE.sha256	2026-12-13 15:22:38.954019263 +0700
+@@ -1,18 +1,18 @@
+ 779adc63aef584065a4fef57ec77c0d761e3ae31ad68eac0ece430021cc5a9de  ./BASELINE.sha256
+ 72f6d766b9ea71ff7b3526839fc8460d7a48eee30fddce4cfe84471a05a17990  ./authority.py
+ 187429ab708a81423d35b225439c461adad358fbd0e383e6c834a057cc7543b7  ./exit_fixture.py
+-92cb01bce99ee98058fceb1ca1a42878e11dc74dab26390264ed10b2df7661d5  ./graphics/__init__.py
+-23e6de1990ee09596ac5825c3c030a7c9c893a1c5bb0a59c94a3b2837be7faed  ./graphics/_qt_worker.py
++f3fab238c23abacec601d8dbc85e1d7fb7e1b982d6407cb535256e2ece9cbb61  ./graphics/__init__.py
++1c7a8aa6fb8b04ac5599db08789c39c28300ce9211d4a39a34e3bbc4867d6d24  ./graphics/_qt_worker.py
+ 8b30a57ad3a16f0f038a49b4ac2531b42568098223c2b6f67ec8c6c74265db83  ./graphics/_record.py
+ da734f56b9725c77c02680dd47b81705c130cd71d1b67060dedccbcc1cdaf1b7  ./graphics/_worker.py
+ 7d19d51967124d781c4e9ce0b3619ad4aeaaf38ed66b67f0040031b2238bbbae  ./graphics/verify.py
+ 612607f3ae3b8976981b2cd423777f2be5a1c357b876ee2220ccff75e8c1ca1f  ./plan.py
+-2bfb04a499ec579aff50767dfaae99bdce3051c9feecef3bc562d83ae93e16e8  ./rc2-agent-api/server.py
++f8364bed4528fcd05d93822d62df3c3ecbff584492613d58c6e5d3cf1d87e17f  ./rc2-agent-api/server.py
+ ff8d40e027868aabea9099644e032cbe5653ec6bd422896603d80b04bf585f6a  ./rc2-scheduler/admission.py
+ 72184fba737fda52fb413a98ecf4a8e02577ec0a429aea1e4315342411762215  ./rc2-scheduler/demo.py
+ 028d48380d8772f47ad334e4b50f5edd6b60fd01aa9364f37a26470ca74fbc6e  ./rc2-scheduler/rc1.json
+-31d50910870290729fdbe8599285e971a5529c489ab7c90b0252330856159193  ./rc3-broker/broker.py
+-e25e9a207b2056bcc2f5ae22ee8d44371b57598ab1b86254f58efc0fc0107657  ./rc3-broker/control.py
++942b3bafccea3c4ad1e38f0345b948fadda896e4e6a078764701f624a126433b  ./rc3-broker/broker.py
++4131aa9d4acec0e0221ed8e182765dd6b9736a8506d10da9bb0c6f6d3f35e508  ./rc3-broker/control.py
+ ea013b4c6206789750d39f6fffb4fa719dea812d29ec4822b0c0a83daf044d48  ./runtime/__init__.py
+ e94516e3ead3b502b8fa02f7d70ac5dbe5e0aa592c4dd471724a3c84db9b0109  ./runtime/__main__.py
+ 44d0218d71fe885ea463a43a83a8f7ada95668908a52bcd98f4f064014e52531  ./runtime/fleet.py
+diff -ruN baseline/graphics/__init__.py candidate/graphics/__init__.py
+--- baseline/graphics/__init__.py	2026-12-13 15:21:21.582041357 +0700
++++ candidate/graphics/__init__.py	2026-12-13 15:22:38.952575550 +0700
+@@ -119,9 +119,13 @@
+     def describe(self):
+         return self._call("describe")
+ 
+-    def state(self):
+-        """Cooperative fixture state, not program-independent accessibility metadata."""
+-        return self._call("state")
++    def state(self, *, history=None):
++        """Qt history can be bounded; no argument preserves the original full trace."""
++        if history is None:
++            return self._call("state")
++        if type(history) is not int or not 0 <= history <= 4096:
++            raise ValueError("history out of range")
++        return self._call("state", history)
+ 
+     def pointer(self):
+         return self._call("pointer")
+diff -ruN baseline/graphics/_qt_worker.py candidate/graphics/_qt_worker.py
+--- baseline/graphics/_qt_worker.py	2026-12-13 15:21:21.582181906 +0700
++++ candidate/graphics/_qt_worker.py	2026-12-13 15:22:38.951316487 +0700
+@@ -3,6 +3,8 @@
+ 
+ import base64
+ import collections
++from itertools import islice
++import math
+ import importlib.util
+ import json
+ import os
+@@ -166,7 +168,13 @@
+                     box_id=self.box,task=self.task,qt=QT_VERSION_STR,pid=os.getpid(),
+                     generation=os.environ.get("AETHER_GENERATION"))
+ 
+-    def state(self):
++    def state(self, history=4096):
++        # Do not serialize the whole session journal on each pointer action.
++        # Unbounded/untrusted limits are never accepted over the private pipe.
++        if type(history) is not int or not 0 <= history <= 4096:
++            raise ValueError("history out of range")
++        tail = list(islice(reversed(self.observer.events), history))
++        tail.reverse()
+         entry,slider=self.children.get("entry"),self.children.get("slider")
+         status=self.children.get("status")
+         return dict(clock_ns=time.monotonic_ns(),text=entry.text() if isinstance(entry,QLineEdit) else None,clicks=self.clicks,
+@@ -174,7 +182,7 @@
+                     saved_revision=self.window.property("saved_revision"),
+                     status_text=status.text() if isinstance(status,QLabel) else None,
+                     slider=slider.value() if isinstance(slider,QSlider) else None,
+-                    focus=self.focused(),events=list(self.observer.events),box_id=self.box,task=self.task)
++                    focus=self.focused(),events=tail,box_id=self.box,task=self.task)
+ 
+     def point(self,x,y):
+         if type(x) is not int or type(y) is not int or not self.window.rect().contains(x,y):
+@@ -232,11 +240,18 @@
+             raise ValueError("Drag duration must be 0..5 seconds")
+         self.pos=start
+         self.held=w=self.at(start)
+-        n=max(2,round(duration*30))
++        # 60 Hz, real interpolated coordinates, full requested hold. Work to
++        # clock deadlines rather than adding rounding and GUI work every frame.
++        # At 2 s (the public maximum), 120 moves + down/up still fit 128 events.
++        n=max(2,math.ceil(duration*60))
+         QTest.mousePress(w,Qt.LeftButton,Qt.NoModifier,w.mapFrom(self.window,start))
++        origin=time.monotonic_ns()
++        span_ns=round(duration*1_000_000_000)
+         try:
+             for i in range(1,n+1):
+-                QTest.qWait(round(1000*duration/n))
++                deadline=origin+span_ns*i//n
++                while (left:=deadline-time.monotonic_ns())>0:
++                    QTest.qWait((left+999_999)//1_000_000)
+                 self.hover(round(x1+(x2-x1)*i/n),round(y1+(y2-y1)*i/n))
+         finally:
+             QTest.mouseRelease(w,Qt.LeftButton,Qt.NoModifier,w.mapFrom(self.window,end))
+diff -ruN baseline/rc2-agent-api/server.py candidate/rc2-agent-api/server.py
+--- baseline/rc2-agent-api/server.py	2026-12-13 15:21:21.582414523 +0700
++++ candidate/rc2-agent-api/server.py	2026-12-13 15:22:38.952930016 +0700
+@@ -154,18 +154,18 @@
+             elif name == "type":
+                 if a.focused() != "entry":
+                     raise Rejected("focus_entry_first")
+-                if len(a.state()["text"]) + len(args["text"]) > 512:
++                if len(a.state(history=0)["text"]) + len(args["text"]) > 512:
+                     raise Rejected("entry_too_long")
+                 a.type_text(args["text"])
+             elif name == "drag":
+                 x, y, w, h = a.describe()["rects"]["slider"]
+                 def position(n):
+                     return x + 10 + round((w - 20) * n / 100)
+-                a.drag(position(a.state()["slider"]), y + h//2,
++                a.drag(position(a.state(history=0)["slider"]), y + h//2,
+                        position(args["value"]), y + h//2, args["duration_ms"]/1000)
+             elif name != "observe":
+                 raise Rejected("unsupported_action")
+-            state = a.state()
++            state = a.state(history=128)
+             events = [{"kind": e["kind"], "time_ns": e["time_ns"],
+                        "widget": e["widget"]} for e in state["events"][-128:]]
+             return {**self.summary(), "focus": state["focus"], "text": state["text"],
+diff -ruN baseline/rc3-broker/broker.py candidate/rc3-broker/broker.py
+--- baseline/rc3-broker/broker.py	2026-12-13 15:21:21.583206512 +0700
++++ candidate/rc3-broker/broker.py	2026-12-13 15:22:38.953261119 +0700
+@@ -144,7 +144,7 @@
+             data,png=super().invoke(name,args)
+         if name in ("observe","click","type","append","drag"):
+             before = time.monotonic_ns()
+-            live = self.app.state()
++            live = self.app.state(history=128)
+             data["sample"] = [before, live["clock_ns"], time.monotonic_ns()]
+             # Only the scoped, synthetic note's own callbacks; no host input.
+             data["events"] = live["events"][-128:]
+diff -ruN baseline/rc3-broker/control.py candidate/rc3-broker/control.py
+--- baseline/rc3-broker/control.py	2026-12-13 15:21:21.583283627 +0700
++++ candidate/rc3-broker/control.py	2026-12-13 15:22:38.953525764 +0700
+@@ -27,6 +27,10 @@
+         self.responses=queue.SimpleQueue()
+         self.timeout=stall_timeout
+         self.exit_reason="not_started"
++        # One unprivileged readiness pipe per channel, never a global wake lock.
++        # The queue owns response bytes. The pipe merely coalesces wakeups.
++        self._waker_lock=threading.Lock()
++        self._waker=None
+ 
+     def send(self, ident, response):
+         value=response.get("result",{})
+@@ -37,6 +41,13 @@
+         self.responses.put((json.dumps(packet,ensure_ascii=True,allow_nan=False,
+                                        separators=(",",":"))+"\n").encode("ascii"))
+ 
++        with self._waker_lock:
++            if self._waker is not None:
++                try:
++                    os.write(self._waker, b"!")
++                except BlockingIOError:
++                    pass  # unread marks already wake select()
++
+     def catalog(self):
+         return [{"name":"aether_"+name,"description":label,"inputSchema":{
+                     "type":"object","properties":spec,"required":list(spec),
+@@ -64,6 +75,9 @@
+         pending=0
+         eof=False
+         was_blocking=os.get_blocking(w)
++        wake,signal=os.pipe2(os.O_NONBLOCK | os.O_CLOEXEC)
++        with self._waker_lock:
++            self._waker=signal
+         try:
+             os.set_blocking(w,False)
+             self.exit_reason="cancelled"
+@@ -83,7 +97,9 @@
+                 buffered = pending<64 and b"\n" in data
+                 reads=[] if buffered or eof or pending>=64 else [r]
+                 writes=[w] if out else []
+-                readable,writable,_=select.select(reads,writes,[],0 if buffered else .01)
++                readable,writable,_=select.select(reads+[wake],writes,[],0 if buffered else .01)
++                if wake in readable:
++                    os.read(wake,65536)  # level-triggered; queue is authoritative
+                 if writable:
+                     try:
+                         n=os.write(w,out)
+@@ -94,7 +110,7 @@
+                                 pending-=1
+                     except BlockingIOError:
+                         pass
+-                if readable:
++                if r in readable:
+                     part=os.read(r,65536)
+                     if not part:
+                         eof=True
+@@ -125,6 +141,11 @@
+         except (OSError,BrokenPipeError):
+             self.exit_reason="channel_closed"
+         finally:
++            # Fence late completions before the numeric descriptors can be reused.
++            with self._waker_lock:
++                self._waker=None
++                os.close(signal)
++                os.close(wake)
+             try:
+                 os.set_blocking(w,was_blocking)
+             finally:
